@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlwahaLibrary.Authentication;
 using AlwahaLibrary.Data;
 using AlwahaLibrary.Middleware;
@@ -10,10 +11,31 @@ using AlwahaManagement.Helpers;
 using AlwahaManagement.Models;
 using AlwahaManagement.Services;
 using Hangfire;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+// Default UK culture
+var culture = CultureInfo.GetCultureInfo("en-GB");
+
+CultureInfo.DefaultThreadCurrentCulture = culture;
+CultureInfo.DefaultThreadCurrentUICulture = culture;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Docker secrets
+if (Directory.Exists("/run/secrets"))
+    builder.Configuration.AddKeyPerFile("/run/secrets", optional: false);
+
+// Persistent Data Protection keys
+var keyPath = builder.Configuration["DataProtection:KeyPath"];
+
+if (!string.IsNullOrWhiteSpace(keyPath))
+{
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(keyPath))
+        .SetApplicationName(builder.Environment.ApplicationName);
+}
 
 builder.Services.AddScoped<IEmailSender, EmailSender>();
 
@@ -198,21 +220,7 @@ async Task Defaults()
     await ConfirmRoleSetup(SystemRoles.RestorePermission);
     
     var adminUser = await userManager.FindByNameAsync("systemadmin");
-    if (adminUser == null)
-    {
-        adminUser = new IdentityUser
-        {
-            Email = "cibellealvesharb@hotmail.com",
-            UserName = "systemadmin",
-            EmailConfirmed = true,
-            TwoFactorEnabled = false
-        };
-        await userManager.CreateAsync(adminUser);
-        await userManager.AddToRoleAsync(adminUser, SystemRoles.Admin);
-        var p = "Admin@1234!";
-        await userManager.AddPasswordAsync(adminUser, p);
-    }
-    else if (!await userManager.IsInRoleAsync(adminUser, SystemRoles.Admin))
+    if (adminUser != null && !await userManager.IsInRoleAsync(adminUser, SystemRoles.Admin))
     {
         await userManager.AddToRoleAsync(adminUser, SystemRoles.Admin);   
     }
