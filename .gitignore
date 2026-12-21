@@ -3,3 +3,18 @@ obj/
 /packages/
 riderModule.iml
 /_ReSharper.Caches/
+.idea/
+
+# Frontend dependencies
+node_modules/
+
+# Local configuration
+.env
+.env.*
+appsettings.Local.json
+
+# Private certificates
+*.pfx
+*.key
+*.pem
+*.csr

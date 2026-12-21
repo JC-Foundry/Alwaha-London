@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlwahaLibrary.Authentication;
 using AlwahaLibrary.Data;
 using AlwahaLibrary.Middleware;
@@ -10,10 +11,31 @@ using AlwahaManagement.Helpers;
 using AlwahaManagement.Models;
 using AlwahaManagement.Services;
 using Hangfire;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
+// Default UK culture
+var culture = CultureInfo.GetCultureInfo("en-GB");
+
+CultureInfo.DefaultThreadCurrentCulture = culture;
+CultureInfo.DefaultThreadCurrentUICulture = culture;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Docker secrets
+if (Directory.Exists("/run/secrets"))
+    builder.Configuration.AddKeyPerFile("/run/secrets", optional: false);
+
+// Persistent Data Protection keys
+var keyPath = builder.Configuration["DataProtection:KeyPath"];
+
+if (!string.IsNullOrWhiteSpace(keyPath))
+{
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(keyPath))
+        .SetApplicationName(builder.Environment.ApplicationName);
+}
 
 builder.Services.AddScoped<IEmailSender, EmailSender>();
 
@@ -38,10 +60,17 @@ builder.Services.AddHangfire(config => config
     .UseSqlServerStorage(hangfireConnection));
 
 // Load settings from settings.json
-var settingsPath = Path.Combine(builder.Environment.ContentRootPath, "settings.json");
-var settingsJson = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : "{}";
-var settings = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(settingsJson) ?? new Dictionary<string, string>();
-var minPasswordLength = settings.TryGetValue("MinPasswordLength", out var minPwdLen) ? int.Parse(minPwdLen) : 8;
+// Load shared application settings
+var settingsService = new SettingsService(builder.Configuration);
+var settings = await settingsService.GetAllSettingsAsync();
+
+var minPasswordLength =
+    settings.TryGetValue("MinPasswordLength", out var minPwdLen)
+    && int.TryParse(minPwdLen, out var length)
+    && length > 0
+        ? length
+        : 8;
+
 
 builder.Services.AddDefaultIdentity<IdentityUser>(options =>
 {
@@ -198,21 +227,7 @@ async Task Defaults()
     await ConfirmRoleSetup(SystemRoles.RestorePermission);
     
     var adminUser = await userManager.FindByNameAsync("systemadmin");
-    if (adminUser == null)
-    {
-        adminUser = new IdentityUser
-        {
-            Email = "cibellealvesharb@hotmail.com",
-            UserName = "systemadmin",
-            EmailConfirmed = true,
-            TwoFactorEnabled = false
-        };
-        await userManager.CreateAsync(adminUser);
-        await userManager.AddToRoleAsync(adminUser, SystemRoles.Admin);
-        var p = "Admin@1234!";
-        await userManager.AddPasswordAsync(adminUser, p);
-    }
-    else if (!await userManager.IsInRoleAsync(adminUser, SystemRoles.Admin))
+    if (adminUser != null && !await userManager.IsInRoleAsync(adminUser, SystemRoles.Admin))
     {
         await userManager.AddToRoleAsync(adminUser, SystemRoles.Admin);   
     }

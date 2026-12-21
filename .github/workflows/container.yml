@@ -1,0 +1,344 @@
+name: Build Alwaha containers
+
+on:
+  push:
+    branches:
+      - dev
+      - master
+
+  pull_request:
+    branches:
+      - dev
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.project }}
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - project: AlwahaSite
+            app: alwaha-site
+            frontend: true
+
+          - project: AlwahaManagement
+            app: alwaha-management
+            frontend: false
+
+    env:
+      PROJECT: ${{ matrix.project }}/${{ matrix.project }}.csproj
+      IMAGE: ghcr.io/jc-foundry/${{ matrix.app }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Setup Node.js
+        if: matrix.frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: AlwahaSite/package-lock.json
+
+      - name: Restore NuGet packages
+        run: |
+          dotnet restore "$PROJECT" \
+            --source https://api.nuget.org/v3/index.json
+
+      - name: Install frontend dependencies
+        if: matrix.frontend
+        working-directory: AlwahaSite
+        run: npm ci --include=optional
+
+      - name: Compile Sass
+        if: matrix.frontend
+        working-directory: AlwahaSite
+        run: |
+          set -euo pipefail
+
+          npm run sass
+
+          test -s wwwroot/css/custom.css
+
+      - name: Build application
+        run: |
+          dotnet build "$PROJECT" \
+            --configuration Release \
+            --no-restore
+
+      - name: Publish application
+        run: |
+          set -euo pipefail
+
+          dotnet publish "$PROJECT" \
+            --configuration Release \
+            --no-build \
+            --output "$RUNNER_TEMP/context/publish"
+
+          cd "$RUNNER_TEMP/context/publish"
+
+          rm -f appsettings.Development.json
+          rm -f appsettings.Local.json
+          rm -f settings.json
+
+          test -s "${{ matrix.project }}.dll"
+          test -s AlwahaLibrary.dll
+          test -s appsettings.json
+
+          if [[ -d node_modules ]]; then
+            echo "Unexpected node_modules in published application"
+            exit 1
+          fi
+
+      - name: Validate frontend assets
+        if: matrix.frontend
+        run: |
+          set -euo pipefail
+
+          cd "$RUNNER_TEMP/context/publish"
+
+          test -s wwwroot/css/custom.css
+          test -s wwwroot/css/site.css
+
+      - name: Build Docker image
+        run: |
+          set -euo pipefail
+
+          cp .dockerignore "$RUNNER_TEMP/context/.dockerignore"
+
+          docker build \
+            --pull \
+            --file "${{ matrix.project }}/Dockerfile" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:$GITHUB_SHA" \
+            "$RUNNER_TEMP/context"
+
+      - name: Validate Docker image
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            --entrypoint dotnet \
+            "$IMAGE:$GITHUB_SHA" \
+            --info
+
+          docker run --rm \
+            --entrypoint /bin/sh \
+            "$IMAGE:$GITHUB_SHA" \
+            -ec '
+              test "$(id -u)" != "0"
+              test -f /usr/share/zoneinfo/Europe/London
+              test -s /app/${{ matrix.project }}.dll
+              test -s /app/AlwahaLibrary.dll
+              test -s /app/appsettings.json
+              test ! -e /app/settings.json
+              test ! -e /app/appsettings.Development.json
+
+              echo "Container validation successful."
+            '
+
+      - name: Export Docker image
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+
+          docker save "$IMAGE:$GITHUB_SHA" \
+            | gzip > "$RUNNER_TEMP/${{ matrix.app }}.tar.gz"
+
+      - name: Upload Docker image
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-image
+          path: ${{ runner.temp }}/${{ matrix.app }}.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish to GitHub Container Registry
+    needs: build
+
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      site: ${{ steps.registry.outputs.site }}
+      management: ${{ steps.registry.outputs.management }}
+
+    steps:
+      - name: Download Docker images
+        uses: actions/download-artifact@v4
+        with:
+          pattern: alwaha-*-image
+          merge-multiple: true
+
+      - name: Push Docker images
+        id: registry
+
+        env:
+          TOKEN: ${{ github.token }}
+          USERNAME: ${{ github.actor }}
+
+        run: |
+          set -euo pipefail
+
+          printf '%s' "$TOKEN" \
+            | docker login ghcr.io \
+              --username "$USERNAME" \
+              --password-stdin
+
+          for app in site management; do
+
+            IMAGE="ghcr.io/jc-foundry/alwaha-$app"
+
+            docker load -i "alwaha-$app.tar.gz"
+
+            docker push "$IMAGE:$GITHUB_SHA"
+
+            ref=$(docker image inspect "$IMAGE:$GITHUB_SHA" \
+              --format '{{index .RepoDigests 0}}')
+
+            [[ "$ref" =~ ^ghcr\.io/jc-foundry/alwaha-${app}@sha256:[0-9a-f]{64}$ ]]
+
+            echo "$app=$ref" >> "$GITHUB_OUTPUT"
+            echo "ALWAHA_${app^^}_IMAGE=$ref" >> "$GITHUB_STEP_SUMMARY"
+
+          done
+
+      - name: Logout of GitHub Container Registry
+        if: always()
+        run: docker logout ghcr.io
+
+  propose:
+    name: Propose deployment of ${{ matrix.app }}
+    needs: publish
+
+    if: github.ref == 'refs/heads/master' && vars.INFRA_PR_ENABLED == 'true'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    environment: production
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - site
+          - management
+
+    steps:
+      - name: Generate infrastructure GitHub App token
+        uses: actions/create-github-app-token@v2
+        id: bot
+        with:
+          app-id: ${{ vars.INFRA_APP_ID }}
+          private-key: ${{ secrets.INFRA_APP_PRIVATE_KEY }}
+          owner: JC-Foundry
+          repositories: JC-Infrastructure
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Checkout infrastructure repository
+        uses: actions/checkout@v6
+        with:
+          repository: JC-Foundry/JC-Infrastructure
+          ref: main
+          token: ${{ steps.bot.outputs.token }}
+
+      - name: Propose published image
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          APP: alwaha-${{ matrix.app }}
+          REF: ${{ needs.publish.outputs[matrix.app] }}
+
+        run: |
+          set -euo pipefail
+
+          [[ "$REF" =~ ^ghcr\.io/jc-foundry/${APP}@sha256:[0-9a-f]{64}$ ]]
+
+          file="applications/alwaha/$APP/compose.yaml"
+
+          test -f "$file"
+          test "$(grep -c '^    image: ' "$file")" = 1
+
+          sed -i "s|^    image: .*|    image: $REF|" "$file"
+
+          if git diff --quiet -- "$file"; then
+            echo "Image already selected on main"
+            exit 0
+          fi
+
+          repo=JC-Foundry/JC-Infrastructure
+          branch="release/$APP-${REF##*:}"
+
+          if [[ -n "$(gh pr list \
+            -R "$repo" \
+            --state open \
+            --head "$branch" \
+            --json number \
+            --jq '.[].number')" ]]; then
+            echo "Proposal already open"
+            exit 0
+          fi
+
+          if git ls-remote --exit-code origin \
+            "refs/heads/$branch" >/dev/null; then
+            branch="$branch-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          fi
+
+          git switch -c "$branch"
+
+          git config user.name 'JC Foundry Releases'
+          git config user.email 'releases@users.noreply.github.com'
+
+          git add -- "$file"
+
+          git commit -m "Deploy $APP ${GITHUB_SHA:0:12}"
+
+          git push origin "HEAD:refs/heads/$branch"
+
+          gh pr create \
+            -R "$repo" \
+            --base main \
+            --head "$branch" \
+            --title "Deploy $APP ${GITHUB_SHA:0:12}" \
+            --body "Image: $REF
+
+          Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA
+          Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Check migration compatibility and confirm this is the intended release before merging."

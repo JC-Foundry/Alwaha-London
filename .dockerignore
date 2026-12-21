@@ -1,0 +1,16 @@
+**
+
+!publish/
+!publish/**
+
+publish/appsettings.Development.json
+publish/appsettings.Local.json
+publish/settings.json
+
+publish/**/node_modules/
+publish/**/*.pfx
+publish/**/*.pem
+publish/**/*.key
+publish/**/*.csr
+publish/**/secrets.json
+publish/**/.env
