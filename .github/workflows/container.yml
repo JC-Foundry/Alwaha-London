@@ -182,6 +182,21 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  ci-passed:
+    name: CI Passed
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require a successful build
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          echo "Build result: $BUILD_RESULT"
+          test "$BUILD_RESULT" = success
+
   publish:
     name: Publish to GitHub Container Registry
     needs: build
