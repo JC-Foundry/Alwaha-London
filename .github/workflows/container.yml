@@ -5,11 +5,15 @@ on:
     branches:
       - dev
       - master
+      - 'feature/**'
+      - 'fix/**'
 
   pull_request:
     branches:
       - dev
       - master
+      - 'feature/**'
+      - 'fix/**'
 
   workflow_dispatch:
 
