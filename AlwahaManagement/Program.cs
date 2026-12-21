@@ -60,10 +60,17 @@ builder.Services.AddHangfire(config => config
     .UseSqlServerStorage(hangfireConnection));
 
 // Load settings from settings.json
-var settingsPath = Path.Combine(builder.Environment.ContentRootPath, "settings.json");
-var settingsJson = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : "{}";
-var settings = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(settingsJson) ?? new Dictionary<string, string>();
-var minPasswordLength = settings.TryGetValue("MinPasswordLength", out var minPwdLen) ? int.Parse(minPwdLen) : 8;
+// Load shared application settings
+var settingsService = new SettingsService(builder.Configuration);
+var settings = await settingsService.GetAllSettingsAsync();
+
+var minPasswordLength =
+    settings.TryGetValue("MinPasswordLength", out var minPwdLen)
+    && int.TryParse(minPwdLen, out var length)
+    && length > 0
+        ? length
+        : 8;
+
 
 builder.Services.AddDefaultIdentity<IdentityUser>(options =>
 {

@@ -1,0 +1,162 @@
+name: Build Alwaha containers
+
+on:
+  push:
+    branches:
+      - dev
+      - master
+
+  pull_request:
+    branches:
+      - dev
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.project }}
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - project: AlwahaSite
+            app: alwaha-site
+            frontend: true
+
+          - project: AlwahaManagement
+            app: alwaha-management
+            frontend: false
+
+    env:
+      PROJECT: ${{ matrix.project }}/${{ matrix.project }}.csproj
+      IMAGE: ghcr.io/jc-foundry/${{ matrix.app }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Setup Node.js
+        if: matrix.frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: AlwahaSite/package-lock.json
+
+      - name: Restore NuGet packages
+        run: |
+          dotnet restore "$PROJECT" \
+            --source https://api.nuget.org/v3/index.json
+
+      - name: Install frontend dependencies
+        if: matrix.frontend
+        working-directory: AlwahaSite
+        run: npm ci --include=optional
+
+      - name: Compile Sass
+        if: matrix.frontend
+        working-directory: AlwahaSite
+        run: |
+          set -euo pipefail
+
+          npm run sass
+
+          test -s wwwroot/css/custom.css
+
+      - name: Build application
+        run: |
+          dotnet build "$PROJECT" \
+            --configuration Release \
+            --no-restore
+
+      - name: Publish application
+        run: |
+          set -euo pipefail
+
+          dotnet publish "$PROJECT" \
+            --configuration Release \
+            --no-build \
+            --output "$RUNNER_TEMP/context/publish"
+
+          cd "$RUNNER_TEMP/context/publish"
+
+          rm -f appsettings.Development.json
+          rm -f appsettings.Local.json
+          rm -f settings.json
+
+          test -s "${{ matrix.project }}.dll"
+          test -s AlwahaLibrary.dll
+          test -s appsettings.json
+
+          if [[ -d node_modules ]]; then
+            echo "Unexpected node_modules in published application"
+            exit 1
+          fi
+
+      - name: Validate frontend assets
+        if: matrix.frontend
+        run: |
+          set -euo pipefail
+
+          cd "$RUNNER_TEMP/context/publish"
+
+          test -s wwwroot/css/custom.css
+          test -s wwwroot/css/site.css
+
+      - name: Build Docker image
+        run: |
+          set -euo pipefail
+
+          cp .dockerignore "$RUNNER_TEMP/context/.dockerignore"
+
+          docker build \
+            --pull \
+            --file "${{ matrix.project }}/Dockerfile" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:$GITHUB_SHA" \
+            "$RUNNER_TEMP/context"
+
+      - name: Validate Docker image
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            --entrypoint dotnet \
+            "$IMAGE:$GITHUB_SHA" \
+            --info
+
+          docker run --rm \
+            --entrypoint /bin/sh \
+            "$IMAGE:$GITHUB_SHA" \
+            -ec '
+              test "$(id -u)" != "0"
+              test -f /usr/share/zoneinfo/Europe/London
+              test -s /app/${{ matrix.project }}.dll
+              test -s /app/AlwahaLibrary.dll
+              test -s /app/appsettings.json
+              test ! -e /app/settings.json
+              test ! -e /app/appsettings.Development.json
+
+              echo "Container validation successful."
+            '
