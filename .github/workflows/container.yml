@@ -160,3 +160,185 @@ jobs:
 
               echo "Container validation successful."
             '
+
+      - name: Export Docker image
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+
+          docker save "$IMAGE:$GITHUB_SHA" \
+            | gzip > "$RUNNER_TEMP/${{ matrix.app }}.tar.gz"
+
+      - name: Upload Docker image
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-image
+          path: ${{ runner.temp }}/${{ matrix.app }}.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish to GitHub Container Registry
+    needs: build
+
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      site: ${{ steps.registry.outputs.site }}
+      management: ${{ steps.registry.outputs.management }}
+
+    steps:
+      - name: Download Docker images
+        uses: actions/download-artifact@v4
+        with:
+          pattern: alwaha-*-image
+          merge-multiple: true
+
+      - name: Push Docker images
+        id: registry
+
+        env:
+          TOKEN: ${{ github.token }}
+          USERNAME: ${{ github.actor }}
+
+        run: |
+          set -euo pipefail
+
+          printf '%s' "$TOKEN" \
+            | docker login ghcr.io \
+              --username "$USERNAME" \
+              --password-stdin
+
+          for app in site management; do
+
+            IMAGE="ghcr.io/jc-foundry/alwaha-$app"
+
+            docker load -i "alwaha-$app.tar.gz"
+
+            docker push "$IMAGE:$GITHUB_SHA"
+
+            ref=$(docker image inspect "$IMAGE:$GITHUB_SHA" \
+              --format '{{index .RepoDigests 0}}')
+
+            [[ "$ref" =~ ^ghcr\.io/jc-foundry/alwaha-${app}@sha256:[0-9a-f]{64}$ ]]
+
+            echo "$app=$ref" >> "$GITHUB_OUTPUT"
+            echo "ALWAHA_${app^^}_IMAGE=$ref" >> "$GITHUB_STEP_SUMMARY"
+
+          done
+
+      - name: Logout of GitHub Container Registry
+        if: always()
+        run: docker logout ghcr.io
+
+  propose:
+    name: Propose deployment of ${{ matrix.app }}
+    needs: publish
+
+    if: github.ref == 'refs/heads/master' && vars.INFRA_PR_ENABLED == 'true'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    environment: production
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - site
+          - management
+
+    steps:
+      - name: Generate infrastructure GitHub App token
+        uses: actions/create-github-app-token@v2
+        id: bot
+        with:
+          app-id: ${{ vars.INFRA_APP_ID }}
+          private-key: ${{ secrets.INFRA_APP_PRIVATE_KEY }}
+          owner: JC-Foundry
+          repositories: JC-Infrastructure
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Checkout infrastructure repository
+        uses: actions/checkout@v6
+        with:
+          repository: JC-Foundry/JC-Infrastructure
+          ref: main
+          token: ${{ steps.bot.outputs.token }}
+
+      - name: Propose published image
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          APP: alwaha-${{ matrix.app }}
+          REF: ${{ needs.publish.outputs[matrix.app] }}
+
+        run: |
+          set -euo pipefail
+
+          [[ "$REF" =~ ^ghcr\.io/jc-foundry/${APP}@sha256:[0-9a-f]{64}$ ]]
+
+          file="applications/alwaha/$APP/compose.yaml"
+
+          test -f "$file"
+          test "$(grep -c '^    image: ' "$file")" = 1
+
+          sed -i "s|^    image: .*|    image: $REF|" "$file"
+
+          if git diff --quiet -- "$file"; then
+            echo "Image already selected on main"
+            exit 0
+          fi
+
+          repo=JC-Foundry/JC-Infrastructure
+          branch="release/$APP-${REF##*:}"
+
+          if [[ -n "$(gh pr list \
+            -R "$repo" \
+            --state open \
+            --head "$branch" \
+            --json number \
+            --jq '.[].number')" ]]; then
+            echo "Proposal already open"
+            exit 0
+          fi
+
+          if git ls-remote --exit-code origin \
+            "refs/heads/$branch" >/dev/null; then
+            branch="$branch-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          fi
+
+          git switch -c "$branch"
+
+          git config user.name 'JC Foundry Releases'
+          git config user.email 'releases@users.noreply.github.com'
+
+          git add -- "$file"
+
+          git commit -m "Deploy $APP ${GITHUB_SHA:0:12}"
+
+          git push origin "HEAD:refs/heads/$branch"
+
+          gh pr create \
+            -R "$repo" \
+            --base main \
+            --head "$branch" \
+            --title "Deploy $APP ${GITHUB_SHA:0:12}" \
+            --body "Image: $REF
+
+          Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA
+          Build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Check migration compatibility and confirm this is the intended release before merging."
