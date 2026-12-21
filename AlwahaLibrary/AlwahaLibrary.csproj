@@ -1,32 +1,28 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="MailKit" Version="4.16.0" />
-      <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="9.0.9" />
-      <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.0" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.9" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" Version="9.0.9" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.9">
+      <PackageReference Include="MailKit" Version="5.1.0" />
+      <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="11.0.1" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" Version="11.0.1" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.9" />
-      <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="9.0.9" />
-      <PackageReference Include="Microsoft.Identity.Client" Version="4.73.1" />
-      <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-      <PackageReference Include="QRCoder" Version="1.6.0" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
+      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.0" />
+      <PackageReference Include="QRCoder" Version="1.9.0" />
     </ItemGroup>
 
     <ItemGroup>
-      <Reference Include="Microsoft.Extensions.Identity.Stores">
-        <HintPath>C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App\9.0.9\Microsoft.Extensions.Identity.Stores.dll</HintPath>
-      </Reference>
+      <FrameworkReference Include="Microsoft.AspNetCore.App" />
     </ItemGroup>
 
     <ItemGroup>

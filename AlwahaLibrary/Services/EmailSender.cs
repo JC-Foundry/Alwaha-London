@@ -67,7 +67,7 @@ public class EmailSender : IEmailSender
             
             await client.AuthenticateAsync(oauth2);
 
-            await client.SendAsync(msg);
+            await client.SendAsync(new MailKit.Net.Smtp.SmtpSendRequest(msg));
             await client.DisconnectAsync(true);
         }
         catch (Exception ex)

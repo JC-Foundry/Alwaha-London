@@ -28,7 +28,7 @@ public class ContactModel : PageModel
 
     [BindProperty] 
     public ContactForm ContactForm { get; set; } = new();
-
+ 
     [TempData]
     public string? SuccessMessage { get; set; }
 

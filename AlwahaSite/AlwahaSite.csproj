@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <UserSecretsId>f508c81d-d394-446f-922b-177fe021746b</UserSecretsId>
@@ -728,13 +728,13 @@
 
     <ItemGroup>
       <PackageReference Include="Flurl.Http" Version="4.0.2" />
-      <PackageReference Include="HtmlSanitizer" Version="9.0.892" />
-      <PackageReference Include="MailKit" Version="4.16.0" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.9">
+      <PackageReference Include="HtmlSanitizer" Version="11.0.88" />
+      <PackageReference Include="MailKit" Version="5.1.0" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
         <PrivateAssets>all</PrivateAssets>
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
-      <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.0" />
     </ItemGroup>
 
     <ItemGroup>

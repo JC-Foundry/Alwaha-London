@@ -5,7 +5,6 @@ using AlwahaLibrary.Services;
 using AlwahaManagement.Data;
 using AlwahaManagement.Helpers;
 using AlwahaManagement.Models;
-using Azure.Core;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.WebUtilities;
