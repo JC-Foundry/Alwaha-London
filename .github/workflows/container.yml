@@ -29,7 +29,7 @@ jobs:
     name: Build ${{ matrix.project }}
 
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 31
 
     strategy:
       fail-fast: false
@@ -164,6 +164,40 @@ jobs:
 
               echo "Container validation successful."
             '
+
+      - name: Scan Docker image with Trivy (report only)
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'echo "::warning::Trivy scan incomplete. See the scan step for details."; echo "Trivy scan incomplete for $IMAGE ($GITHUB_SHA)." >> "$GITHUB_STEP_SUMMARY"' ERR
+          work=$(mktemp -d "$RUNNER_TEMP/trivy.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          cd "$work"
+
+          curl --fail --silent --show-error --location --retry 2 --max-time 30 \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz" -o trivy.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tar.gz" | sha256sum --check
+          tar -xzf trivy.tar.gz trivy
+
+          ./trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL \
+            --disable-telemetry --timeout 4m --exit-code 0 --format json \
+            --output report.json "$IMAGE:$GITHUB_SHA"
+
+          jq -e '(.Results | type == "array" and length > 0)' report.json >/dev/null
+          jq -r --arg image "$IMAGE:$GITHUB_SHA" '
+            [.Results[].Vulnerabilities[]?] as $v |
+            "### Trivy · " + $image,
+            "",
+            "Report only · Critical: \($v | map(select(.Severity == "CRITICAL")) | length) · High: \($v | map(select(.Severity == "HIGH")) | length)",
+            "",
+            "See the Trivy step log for affected packages and available fixes."
+          ' report.json >> "$GITHUB_STEP_SUMMARY"
+          jq -r '["Severity","ID","Package","Installed","Fixed in"],
+            (.Results[].Vulnerabilities[]? |
+              [.Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "-")])
+            | @tsv' report.json
 
       - name: Export Docker image
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
