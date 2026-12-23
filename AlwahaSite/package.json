@@ -14,7 +14,7 @@
     "is-glob": "^4.0.3",
     "is-number": "^7.0.0",
     "micromatch": "^4.0.8",
-    "node-addon-api": "^7.1.1",
+    "node-addon-api": "^8.9.2",
     "picomatch": "^2.3.1",
     "readdirp": "^4.1.2",
     "sass": "^1.89.2",
