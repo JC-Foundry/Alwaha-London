@@ -7,7 +7,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="MailKit" Version="5.1.0" />
+      <PackageReference Include="MailKit" Version="5.1.1" />
       <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="11.0.1" />
       <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
       <PackageReference Include="Microsoft.EntityFrameworkCore.Abstractions" Version="11.0.1" />
@@ -16,9 +16,9 @@
         <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       </PackageReference>
       <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
-      <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
-      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.0" />
-      <PackageReference Include="QRCoder" Version="1.9.0" />
+      <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.1" />
+      <PackageReference Include="QRCoder" Version="1.10.0" />
     </ItemGroup>
 
     <ItemGroup>

@@ -13,7 +13,7 @@
         <PackageReference Include="Hangfire.AspNetCore" Version="1.8.25" />
         <PackageReference Include="Hangfire.Core" Version="1.8.25" />
         <PackageReference Include="Hangfire.SqlServer" Version="1.8.25" />
-        <PackageReference Include="MailKit" Version="5.1.0" />
+        <PackageReference Include="MailKit" Version="5.1.1" />
         <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="11.0.1" />
@@ -25,8 +25,8 @@
         </PackageReference>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.1" />
-        <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.0" />
-        <PackageReference Include="QRCoder" Version="1.9.0" />
+        <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.1" />
+        <PackageReference Include="QRCoder" Version="1.10.0" />
         <PackageReference Include="Syncfusion.EJ2.AspNet.Core" Version="30.2.7" />
     </ItemGroup>
 
