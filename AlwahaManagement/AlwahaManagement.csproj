@@ -27,7 +27,7 @@
         <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.1" />
         <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="11.0.1" />
         <PackageReference Include="QRCoder" Version="1.10.0" />
-        <PackageReference Include="Syncfusion.EJ2.AspNet.Core" Version="30.2.7" />
+        <PackageReference Include="Syncfusion.EJ2.AspNet.Core" Version="36.1.28" />
     </ItemGroup>
 
     <ItemGroup>
