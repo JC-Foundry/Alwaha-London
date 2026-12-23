@@ -1,7 +1,14 @@
 version: 2
+
+registries:
+  foundry:
+    type: nuget-feed
+    url: "https://nuget.pkg.github.com/JC-Foundry/index.json"
+
 updates:
   - package-ecosystem: "nuget"
     directory: "/"
+    registries: ["foundry"]
     schedule:
       interval: "weekly"
       day: "monday"
