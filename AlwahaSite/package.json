@@ -17,7 +17,7 @@
     "node-addon-api": "^8.9.2",
     "picomatch": "^4.0.7",
     "readdirp": "^5.1.1",
-    "sass": "^1.89.2",
+    "sass": "^2.3.0",
     "source-map-js": "^1.2.1",
     "to-regex-range": "^5.0.1"
   },
