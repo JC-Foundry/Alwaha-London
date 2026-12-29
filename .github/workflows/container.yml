@@ -314,7 +314,7 @@ jobs:
 
     steps:
       - name: Generate infrastructure GitHub App token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         id: bot
         with:
           app-id: ${{ vars.INFRA_APP_ID }}
