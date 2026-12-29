@@ -9,8 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="Flurl.Http" Version="4.0.2" />
-    <PackageReference Include="HtmlSanitizer" Version="11.0.90" />
-    <PackageReference Include="MailKit" Version="5.1.1" />
+    <PackageReference Include="HtmlSanitizer" Version="11.0.103" />
+    <PackageReference Include="MailKit" Version="5.2.0" />
 
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design"
                       Version="11.0.1">
